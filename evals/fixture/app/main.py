@@ -1,4 +1,8 @@
-"""Command-line entry point: python3 main.py [html | stock <sku> | <export format>]"""
+"""Command-line entry point: python3 main.py [html | stock <sku> | <export format>]
+
+This is an application, not a library: the `inventory` package is internal to it and
+has no consumers outside this directory, so its functions are not public API.
+"""
 import sys
 
 from inventory.catalog import ITEMS

@@ -39,6 +39,14 @@ class ExportTest(unittest.TestCase):
         for fmt, text in expected.items():
             self.assertEqual(exporters.run_export(fmt, ROWS), text)
 
+    def test_ndjson_flags_featured_items(self):
+        rows = [dict(ROWS[0], featured=True), {"sku": "GAD-002", "name": "Gadget", "price": 24.0}]
+        self.assertEqual(
+            exporters.run_export("ndjson", rows),
+            '{"sku": "WID-001", "price": 8.55, "featured": true}\n'
+            '{"sku": "GAD-002", "price": 24.0}',
+        )
+
     def test_unknown_format_raises(self):
         with self.assertRaises(ValueError):
             exporters.run_export("xml", ROWS)
@@ -48,10 +56,23 @@ class ViewsTest(unittest.TestCase):
     def test_page_markup(self):
         self.assertEqual(
             views.render_page(catalog.ITEMS),
-            '<ul><li class="item featured"><span class="price">$9.50</span>'
-            "<strong>Widget</strong></li>"
+            '<ul><li class="item featured"><span class="badge">Featured</span> '
+            '<span class="price">$9.50</span> <strong>Widget</strong></li>'
             '<li class="item"><span class="name">Gadget</span> '
-            '<span class="price">$24.00</span></li></ul>',
+            '<span class="price">$24.00</span> <em class="note">Back soon</em></li></ul>',
+        )
+
+    def test_featured_row_looks_different_from_a_regular_row(self):
+        item = {"name": "Widget", "price": 9.5, "note": "New"}
+        self.assertEqual(
+            views.render_item(item),
+            '<li class="item"><span class="name">Widget</span> '
+            '<span class="price">$9.50</span> <em class="note">New</em></li>',
+        )
+        self.assertEqual(
+            views.render_featured_item(item),
+            '<li class="item featured"><span class="badge">Featured</span> '
+            '<span class="price">$9.50</span> <strong>Widget</strong> <em class="note">New</em></li>',
         )
 
 

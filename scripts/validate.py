@@ -11,10 +11,14 @@ Checks the invariants that break silently when edited by hand:
   * every agent is dispatched by the skill
   * the README documents /reduce-entropy and every agent, and the changelog
     has an entry for the current version
+  * every eval case under evals/ has case.yaml and prompt.md, every grader has
+    frontmatter with a type, and the scaffold script a case names exists and
+    is executable
 
 Exit 0 when everything holds, 1 otherwise.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -45,6 +49,41 @@ def frontmatter(path: Path) -> dict:
         elif key and line.strip():
             fields[key] = (fields[key] + " " + line.strip()).strip()
     return fields
+
+
+def check_evals() -> int:
+    """Layout of evals/: returns the number of cases checked."""
+    evals = ROOT / "evals"
+    cases = sorted(p for p in evals.iterdir()
+                   if p.is_dir() and p.name not in ("fixture", "results", "mocks")) \
+        if evals.is_dir() else []
+    if not cases:
+        fail("evals/: no eval cases found")
+    for case in cases:
+        rel = case.relative_to(ROOT)
+        case_yaml = case / "case.yaml"
+        for required in (case_yaml, case / "prompt.md"):
+            if not required.is_file():
+                fail(f"{rel}: missing {required.name}")
+        if (case / "prompt.md").is_file():
+            frontmatter(case / "prompt.md")
+        graders = sorted((case / "graders").glob("*.md"))
+        if not graders:
+            fail(f"{rel}: no graders")
+        for grader in graders:
+            if not frontmatter(grader).get("type"):
+                fail(f"{grader.relative_to(ROOT)}: frontmatter has no type")
+        if case_yaml.is_file():
+            m = re.search(r"^\s*scaffold_script:\s*(\S+)\s*$",
+                          case_yaml.read_text(encoding="utf-8"), re.MULTILINE)
+            if m:
+                script = case / m.group(1).strip("\"'")
+                if not script.is_file():
+                    fail(f"{rel}: scaffold script {m.group(1)} not found")
+                elif not os.access(script, os.X_OK):
+                    fail(f"{script.relative_to(ROOT)}: not executable (chmod +x, "
+                         "and commit the mode)")
+    return len(cases)
 
 
 def load_json(rel: str) -> dict:
@@ -139,12 +178,14 @@ def main() -> int:
             or f"## {plugin['version']}" not in changelog.read_text(encoding="utf-8")):
         fail(f"CHANGELOG.md has no entry for {plugin['version']}")
 
+    n_cases = check_evals()
+
     for e in errors:
         print(f"FAIL  {e}")
     if errors:
         return 1
     print(f"OK    entropy-reducer {plugin['version']}: "
-          f"{len(agents)} agents, 1 skill")
+          f"{len(agents)} agents, 1 skill, {n_cases} eval cases")
     return 0
 
 

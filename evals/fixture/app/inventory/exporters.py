@@ -19,7 +19,14 @@ def export_json(rows):
 
 
 def export_ndjson(rows):
-    return "\n".join(json.dumps({"sku": row["sku"], "price": row["price"]}) for row in rows)
+    """One JSON object per line. Featured items carry a flag; the rest omit it."""
+    lines = []
+    for row in rows:
+        record = {"sku": row["sku"], "price": row["price"]}
+        if row.get("featured"):
+            record["featured"] = True
+        lines.append(json.dumps(record))
+    return "\n".join(lines)
 
 
 def run_export(fmt, rows):
