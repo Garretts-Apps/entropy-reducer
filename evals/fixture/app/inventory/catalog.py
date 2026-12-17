@@ -2,7 +2,7 @@
 
 ITEMS = [
     {"sku": "WID-001", "name": "Widget", "price": 9.5, "featured": True},
-    {"sku": "GAD-002", "name": "Gadget", "price": 24.0, "featured": False},
+    {"sku": "GAD-002", "name": "Gadget", "price": 24.0, "featured": False, "note": "Back soon"},
 ]
 
 
