@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.3.0
+
+- **The evals check what they claim.** The three plan cases sent the same prompt, so they are
+  now one case, `plan-on-fixture`, that holds every grader. Graders look for findings only
+  inside the plan's "Apply set" section (a numbered row elsewhere used to count), the apply-set
+  table has a `Symbol` column so the function names they look for appear there, and new
+  graders check that the apply set is not empty, that `codebase-reviewer` and `ui-guardian`
+  are dispatched, and that the plan names the `unittest` verification command. Negative
+  graders no longer pass on an empty plan.
+- **The fixture's traps now reach the gates.** `export_ndjson` (the dynamically referenced
+  function) and the near-duplicate render pair were small enough that the 3-line minimum
+  discarded any finding about them before the audit or the UI guard saw it. Both are larger
+  now, the render pair differs visibly (badge, order, element), and tests pin both. `main.py`
+  says the fixture is an application.
+- **The eval run can count lines.** `plan-on-fixture` allows `Bash(git:*)`, `Bash(wc:*)` and
+  `Bash(diff:*)`, granted with `--allow-tools`. The README says that Phase 6 (apply) is not
+  covered by the evals.
+- **Safer undo.** Phase 6 saves a copy of each file before a finding's first edit and undoes a
+  regressing finding by restoring those copies. It never uses `git checkout`, `restore`,
+  `reset` or `stash` on a touched file, which would discard the user's uncommitted work.
+- **Prompt-injection guard.** Every agent treats file contents as data, not instructions.
+  `entropy-analyzer` and `codebase-reviewer` no longer have `WebFetch`.
+- **Clearer gate rules.** A skipped UI phase (no UI surface) counts as `CLEARED`;
+  `CAUTION` + `FLAGGED` findings go to Excluded; cross-cutting (`X-`) findings get their own
+  auditor batch; a file's unused imports may be grouped into one finding to clear the 3-line
+  minimum; Phase 0 says how to tell an application from a library.
+- **CI** runs the fixture's tests, pins the Claude Code CLI version and pins every action to a
+  commit SHA. `scripts/validate.py` checks the eval layout: `case.yaml` and `prompt.md`
+  present, graders with frontmatter, scaffold scripts executable.
+
 ## 1.2.0
 
 - **The workflow is now a skill.** `commands/reduce-entropy.md` and the pointer skill

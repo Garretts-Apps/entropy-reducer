@@ -90,7 +90,7 @@ claude --plugin-dir ./entropy-reducer
 python3 scripts/validate.py
 ```
 
-Checks that the manifests parse and the version is declared once, that every agent has valid frontmatter with a pinned Haiku/Sonnet model and read-only tools, and that the skill, README, and changelog stay in sync. CI runs it, plus Claude Code's own `claude plugin validate .`, on every push and pull request.
+Checks that the manifests parse and the version is declared once, that every agent has valid frontmatter with a pinned Haiku/Sonnet model and read-only tools, that the skill, README, and changelog stay in sync, and that every eval case has its `case.yaml`, `prompt.md`, graders with frontmatter, and an executable scaffold script. CI runs it, the eval fixture's own tests (`cd evals/fixture/app && python3 -m unittest discover -s tests -t .`), and Claude Code's `claude plugin validate .` with a pinned CLI version, on pushes to `master` and on pull requests.
 
 ### Evals
 
@@ -98,18 +98,18 @@ Checks that the manifests parse and the version is declared once, that every age
 
 | Case | Asserts |
 |------|---------|
-| `plan-finds-dead-code-and-duplicate` | the apply set names the dead function and the duplicated helper in both files |
-| `plan-keeps-dynamically-referenced-function` | a function reached only through `getattr` is not in the apply set |
-| `plan-excludes-ui-change` | two render functions whose markup differs are not merged |
+| `plan-on-fixture` | one plan-only run, graded on all of: every agent (`codebase-reviewer`, `entropy-analyzer`, `safety-auditor`, `ui-guardian`) is dispatched; the apply set is not empty and names the dead function and the duplicated helper in both files; a function reached only through `getattr` and two render functions whose markup differs stay out of it; the plan names the `unittest` command as its verification |
 | `skill-triggers` | a plain-language request invokes the skill |
 
 ```bash
-claude plugin eval . --scaffold --ablation none -j 2
+claude plugin eval . --scaffold --ablation none -j 2 --allow-tools 'Bash(git:*)' 'Bash(wc:*)' 'Bash(diff:*)'
 ```
 
-`--scaffold` lets each case copy the fixture into its workspace. `--ablation none` skips the no-plugin baseline, which means little for cases that call the skill by name. The three plan cases use `--plan-only` and are granted read-only tools, so nothing is edited. Graders are regexes and a tool-call check; none calls a judge model. `skill-triggers` is capped at four turns on purpose: it only checks that the skill fires, so its run ends with a "maximum number of turns" note and still passes.
+`--scaffold` lets each case copy the fixture into its workspace. `--ablation none` skips the no-plugin baseline, which means little for cases that call the skill by name. `--allow-tools` grants the shell commands `plan-on-fixture` lists in its `allowed_tools` so that Phase 0 can list files and count lines; keep it after the `.` target, since it takes every argument that follows. The plan case uses `--plan-only` and is otherwise granted read-only tools, so nothing is edited. Graders are regexes, scoped to the plan's "Apply set" section where they look for findings, and tool-call checks; none calls a judge model.
 
-**Every run makes real model calls on your account.** Each plan case is a full multi-agent run. Cases run once by default; pass `--runs 3` for a steadier score at three times the cost. The evals are not part of CI because they need credentials. Reports go to `evals/results/`, which is git-ignored.
+The evals cover Phase 0 through the plan. **Phase 6 (apply) is not covered:** no case approves a plan, edits files, or checks the baseline, verify, and undo steps. `skill-triggers` is capped at four turns on purpose: it only checks that the skill fires, so its run ends with a "maximum number of turns" note and still passes.
+
+**Every run makes real model calls on your account.** `plan-on-fixture` is a full multi-agent run. Cases run once by default; pass `--runs 3` for a steadier score at three times the cost. The evals are not part of CI because they need credentials. Reports go to `evals/results/`, which is git-ignored.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
