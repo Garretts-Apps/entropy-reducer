@@ -57,7 +57,7 @@ Fewer lines is the measurement, not the goal. The goal is less to read, less to 
    - lockfiles, minified files, source maps, binary and data assets
 3. **Count lines once, with one method.** Prefer `scc` or `cloc` (code lines, excluding blanks and comments); fall back to `wc -l`. Record the method — every later number must use the same one.
 4. **Detect, do not run:** the test command, the build/typecheck command, and any installed static tooling that can supply evidence (for example `knip`, `ts-prune`, `vulture`, `deadcode`, `staticcheck`, `cargo udeps`, `jscpd`, compiler unused-symbol warnings). Record what is available.
-5. **Classify the project:** application or library. In a library, every exported symbol is public API and is not dead merely because nothing in the repo calls it.
+5. **Classify the project:** application or library. In a library, every exported symbol is public API and is not dead merely because nothing in the repo calls it. A project with its own entry point (a `main`, a CLI script, a server, an app manifest) and no packaging metadata that publishes it for others to import is an application, and its internal modules and packages are not public API, however they are laid out. A docstring, README, or manifest that says which it is settles the question. If nothing settles it, classify it as a library and say so in the plan.
 6. **Shard the inventory** into coherent units (module, package, top-level directory) of roughly 3,000–6,000 lines each. If the scope exceeds about 12 shards, use `AskUserQuestion` to have the user narrow the path or choose which shards to analyze — do not silently sample.
 
 ## Phase 1 — Familiarization (parallel `codebase-reviewer`, haiku)
@@ -81,23 +81,25 @@ Finding types: `dead-code`, `duplicate`, `verbose-pattern`, `over-abstraction`, 
 
 Every finding must carry **evidence**, not just an assertion (see the analyzer's contract). Discard on receipt any finding that has no evidence, no exact line range, or a net saving under 3 lines.
 
+Unused imports are the exception to judging each line alone: an analyzer may report all of one file's unused imports as a single `unused-import` finding, with the evidence for each import, and that finding counts its combined saving against the 3-line minimum. Group only within one file.
+
 Then reconcile: merge duplicates of the same finding reported by two analyzers, and resolve overlaps where two findings edit the same lines (keep the larger, safer one; note the other as superseded).
 
 ## Phase 3 — Independent audit (parallel `safety-auditor`, sonnet)
 
-Dispatch `safety-auditor` agents over the reconciled findings, batched by shard, in a single message.
+Dispatch `safety-auditor` agents over the reconciled findings, batched by shard, in a single message. Cross-cutting findings (`X-` IDs) span shards, so they go to an auditor batch of their own rather than into any one shard's batch.
 
 The auditor does not take the analyzer's word for anything. For each finding it re-reads the cited lines, re-runs the reference search itself, and returns `APPROVED`, `CAUTION`, or `REJECTED`. A finding whose cited lines do not match the file is `REJECTED` as stale, whatever else is true of it.
 
 ## Phase 4 — UI/UX guard (`ui-guardian`, haiku)
 
-Send only the `APPROVED` and `CAUTION` findings. Skip this phase entirely when the scope has no UI surface (no templates, components, styles, routes, or user-facing strings) and say so in the plan.
+Send only the `APPROVED` and `CAUTION` findings. Skip this phase entirely when the scope has no UI surface (no templates, components, styles, routes, or user-facing strings) and say so in the plan. When the phase is skipped for that reason, every finding sent to it counts as `CLEARED`.
 
 The guardian judges **observable output**, not file type: removing an unused import from a component file changes nothing a user can see and is `CLEARED`; anything that could change rendered markup, styling, copy, routing, form behavior, accessibility, or interaction timing is `FLAGGED`. When it cannot tell, it flags.
 
 ## Phase 5 — Present the plan
 
-Build the apply set: findings that are `APPROVED` **and** `CLEARED`. Add `CAUTION` + `CLEARED` findings only if `--include-caution` was passed. Order the set so that independent, highest-saving, lowest-risk changes come first and no change depends on a later one.
+Build the apply set: findings that are `APPROVED` **and** `CLEARED`. Add `CAUTION` + `CLEARED` findings only if `--include-caution` was passed; otherwise they go in the opt-in list. Every other finding goes in Excluded with its reason: `REJECTED`, superseded, or `FLAGGED` by the UI guard, including `CAUTION` + `FLAGGED` findings, which are never opt-in. Order the set so that independent, highest-saving, lowest-risk changes come first and no change depends on a later one.
 
 Present this via `ExitPlanMode`:
 
@@ -112,15 +114,15 @@ Present this via `ExitPlanMode`:
 - Verification available: tests: [command | none found] · build/typecheck: [command | none found]
 
 ### Apply set (APPROVED + UI-CLEARED)
-| # | ID | File:lines | Type | Now | After | Saves | Evidence |
-|---|----|-----------|------|-----|-------|-------|----------|
-| 1 | A-003 | src/a.ts:10-45 | duplicate | 36 | 12 | 24 | identical to src/b.ts:7-42; 3 callers updated |
+| # | ID | Symbol | File:lines | Type | Now | After | Saves | Evidence |
+|---|----|--------|-----------|------|-----|-------|-------|----------|
+| 1 | A-003 | parseDate | src/a.ts:10-45, src/b.ts:7-42 | duplicate | 72 | 48 | 24 | identical bodies; 3 callers updated |
 
 ### Opt-in (CAUTION — not applied unless you ask)
-| ID | File:lines | Type | Saves | Why caution |
+| ID | Symbol | File:lines | Type | Saves | Why caution |
 
 ### Excluded
-| ID | File:lines | Saves | Reason (REJECTED / UI-FLAGGED / superseded) |
+| ID | Symbol | File:lines | Saves | Reason (REJECTED / UI-FLAGGED / superseded) |
 
 ### Totals
 - Apply set: [Z] lines ([P]% of scope)
@@ -133,7 +135,7 @@ Present this via `ExitPlanMode`:
 - [the exact commands Phase 6 will run, or a plain statement that no automated check exists and each change relies on audit alone]
 ```
 
-Do not round numbers up, and do not report a saving nobody verified. If the apply set is empty, say so plainly — a codebase with nothing safe to remove is a valid result.
+`Symbol` names the function, class, constant, or import each row removes or merges, and `File:lines` lists every location the finding touches. Do not round numbers up, and do not report a saving nobody verified. If the apply set is empty, say so plainly — a codebase with nothing safe to remove is a valid result.
 
 If `--plan-only` was passed, or the user does not approve, stop here. Change nothing.
 
@@ -141,8 +143,8 @@ If `--plan-only` was passed, or the user does not approve, stop here. Change not
 
 1. **Protect the user's work.** In a git repo, run `git status --porcelain`. If the tree is dirty, tell the user which files have uncommitted changes and use `AskUserQuestion` to decide: proceed anyway, or stop so they can commit/stash first. Never stash, reset, or commit on their behalf unless they ask.
 2. **Establish a baseline.** Run the build/typecheck and test commands *before the first edit*. If the baseline already fails, record exactly what fails — those failures are not yours, and a later run is judged against this baseline, not against green.
-3. **Apply one finding at a time**, in plan order, with Edit. Before each edit, confirm the cited lines still match; an earlier edit may have moved them — re-locate by content, never by stale line number.
-4. **Verify after each finding** (or after each small batch confined to one file): re-run the fastest relevant check. If anything regresses against the baseline, undo that finding's edits, mark it `REVERTED` with the failure output, and continue with the next one.
+3. **Apply one finding at a time**, in plan order, with Edit. Before the finding's first edit, save a copy of every file it will touch, as that file is at that moment, to a backup directory outside the work tree (for example one made with `mktemp -d`). Before each edit, confirm the cited lines still match; an earlier edit may have moved them — re-locate by content, never by stale line number.
+4. **Verify after each finding** (or after each small batch confined to one file): re-run the fastest relevant check. If anything regresses against the baseline, undo that finding by restoring each file it touched from the copy saved before its first edit, mark it `REVERTED` with the failure output, and continue with the next one. Never undo with `git checkout`, `git restore`, `git reset`, or `git stash` on a touched file: those discard the user's uncommitted changes and every earlier finding's edits along with this one.
 5. **Finish with the full suite**, then re-count lines with the Phase 0 method.
 
 Skip anything not in the approved apply set. Do not "improve" code you happen to pass through.
